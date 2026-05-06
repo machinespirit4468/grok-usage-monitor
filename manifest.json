@@ -19,6 +19,16 @@
             "js": [
                 "src/content.js"
             ]
+        },
+        {
+            "matches": [
+                "https://grok.com/*"
+            ],
+            "js": [
+                "src/detector.js"
+            ],
+            "world": "MAIN",
+            "run_at": "document_start"
         }
     ],
     "background": {

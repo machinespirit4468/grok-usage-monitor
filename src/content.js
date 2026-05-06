@@ -694,75 +694,44 @@ function updateDisplay(data) {
 
 function showMiniView(data) {
   const colors = getTextColors();
-  const lowRemaining = data.DEFAULT?.lowEffortRateLimits?.remainingQueries || 0;
-  const highRemaining = data.DEFAULT?.highEffortRateLimits?.remainingQueries || 0;
-  const totalTokens = data.DEFAULT?.totalTokens || 140;
-  const highEffortCost = data.DEFAULT?.highEffortRateLimits?.cost || 4;
-  const highTotal = Math.floor(totalTokens / highEffortCost);
+  const allModels = data._allModels || {};
 
-  const lowPercent = Math.round((lowRemaining / totalTokens) * 100);
-  const highPercent = Math.round((highRemaining / highTotal) * 100);
+  let contentHtml = '<div style="display: flex; flex-direction: column; gap: 6px;">';
 
-  const lowColor = getQuotaColor(lowPercent);
-  const highColor = getQuotaColor(highPercent);
+  for (const { key, label } of MODELS_TO_QUERY) {
+    const m = allModels[key];
+    if (!m || m.remaining == null || m.remaining === "Error") continue;
 
-  const lowEffortWaitTime = data.DEFAULT?.lowEffortRateLimits?.waitTimeSeconds;
-  const highEffortWaitTime = data.DEFAULT?.highEffortRateLimits?.waitTimeSeconds;
-  const hasLowWait = lowEffortWaitTime && lowEffortWaitTime > 0;
-  const hasHighWait = highEffortWaitTime && highEffortWaitTime > 0;
+    const percent = m.total > 0 ? Math.round((m.remaining / m.total) * 100) : 0;
+    const qColor = getQuotaColor(percent);
+    const shortLabel = label.replace("Grok ", "G");
 
-  let statusIndicator = '';
-  if (hasLowWait || hasHighWait) {
-    let timerLines = '';
-    if (hasLowWait) {
-      timerLines += `<div>⏳ Lo: ${formatWaitTime(lowEffortWaitTime)}</div>`;
-    }
-    if (hasHighWait) {
-      timerLines += `<div>⏳ Hi: ${formatWaitTime(highEffortWaitTime)}</div>`;
-    }
-    statusIndicator = `<div style="font-size: 9px; color: #e74c3c; margin-top: 4px;">${timerLines}</div>`;
-  }
-
-  let contentHtml;
-  if (settings.showProgressBars) {
-    contentHtml = `
-      <div style="display: flex; flex-direction: column; gap: 6px;">
+    if (settings.showProgressBars) {
+      contentHtml += `
         <div>
           <div style="display: flex; justify-content: space-between; align-items: center;">
-            <span style="font-size: 9px; color: ${colors.label};">Lo</span>
-            <span style="font-size: 11px; font-weight: bold; color: ${lowColor.color};">${lowPercent}%</span>
+            <span style="font-size: 9px; color: ${colors.label};">${shortLabel}</span>
+            <span style="font-size: 11px; font-weight: bold; color: ${qColor.color};">${percent}%</span>
           </div>
-          ${createProgressBar(lowPercent, lowColor)}
+          ${createProgressBar(percent, qColor)}
         </div>
-        <div>
-          <div style="display: flex; justify-content: space-between; align-items: center;">
-            <span style="font-size: 9px; color: ${colors.label};">Hi</span>
-            <span style="font-size: 11px; font-weight: bold; color: ${highColor.color};">${highPercent}%</span>
-          </div>
-          ${createProgressBar(highPercent, highColor)}
-        </div>
-      </div>
-    `;
-  } else {
-    contentHtml = `
-      <div style="display: flex; flex-direction: column; gap: 2px;">
+      `;
+    } else {
+      contentHtml += `
         <div style="display: flex; justify-content: space-between; align-items: center;">
-          <span style="font-size: 9px; color: ${colors.label};">Lo:</span>
-          <span style="font-size: 12px; font-weight: bold; color: ${colors.lowEffort};">${lowRemaining}</span>
+          <span style="font-size: 9px; color: ${colors.label};">${shortLabel}:</span>
+          <span style="font-size: 12px; font-weight: bold; color: ${qColor.color};">${m.remaining}</span>
         </div>
-        <div style="display: flex; justify-content: space-between; align-items: center;">
-          <span style="font-size: 9px; color: ${colors.label};">Hi:</span>
-          <span style="font-size: 12px; font-weight: bold; color: ${colors.highEffort};">${highRemaining}</span>
-        </div>
-      </div>
-    `;
+      `;
+    }
   }
+
+  contentHtml += '</div>';
 
   displayDiv.innerHTML = `
     <div style="padding: 4px 6px; text-align: center; position: relative;">
       <div style="font-size: 10px; color: ${colors.label}; margin-bottom: 6px;">Usage</div>
       ${contentHtml}
-      ${statusIndicator}
     </div>
   `;
 
@@ -811,21 +780,8 @@ function createMiniSettingsButton() {
 }
 
 function showMainView(data) {
-  const shouldFade = (kind, type) => lastData[kind][type] !== null && lastData[kind][type] !== data[kind][type];
-  const waitTimeDisplay = getWaitTimeDisplay(data);
   const colors = getTextColors();
-
-  const lowRemaining = data.DEFAULT?.lowEffortRateLimits?.remainingQueries || 0;
-  const highRemaining = data.DEFAULT?.highEffortRateLimits?.remainingQueries || 0;
-  const totalTokens = data.DEFAULT?.totalTokens || 140;
-  const highEffortCost = data.DEFAULT?.highEffortRateLimits?.cost || 4;
-  const highTotal = Math.floor(totalTokens / highEffortCost);
-
-  const lowPercent = Math.round((lowRemaining / totalTokens) * 100);
-  const highPercent = Math.round((highRemaining / highTotal) * 100);
-
-  const lowColor = getQuotaColor(lowPercent);
-  const highColor = getQuotaColor(highPercent);
+  const allModels = data._allModels || {};
 
   if (isCollapsed) {
     displayDiv.innerHTML = `
@@ -838,79 +794,51 @@ function showMainView(data) {
     return;
   }
 
-  let grok4HeavySection = '';
-  if (!settings.hideGrok4Heavy) {
-    const heavyRemaining = data.GROK4HEAVY?.remaining || 0;
-    const heavyTotal = data.GROK4HEAVY?.total || 3;
-    const heavyPercent = Math.round((heavyRemaining / heavyTotal) * 100);
-    const heavyColor = getQuotaColor(heavyPercent);
+  let modelsHtml = '';
+
+  for (const { key, label } of MODELS_TO_QUERY) {
+    const m = allModels[key];
+    if (!m || m.remaining == null || m.remaining === "Error") continue;
+
+    const remaining = m.remaining;
+    const total = m.total;
+    const percent = total > 0 ? Math.round((remaining / total) * 100) : 0;
+    const qColor = getQuotaColor(percent);
+    const windowMins = m.windowSizeSeconds ? Math.round(m.windowSizeSeconds / 60) : null;
 
     if (settings.showProgressBars) {
-      grok4HeavySection = `
-        <div style="font-size: 14px; color: ${colors.section}; font-weight: bold; margin-top: 12px; margin-bottom: 4px;">Special Feature</div>
-        <div style="margin-bottom: 8px;">
+      modelsHtml += `
+        <div style="margin-bottom: 10px;">
           <div style="display: flex; justify-content: space-between; align-items: center;">
-            <span style="font-size: 13px; color: ${colors.label};">Heavy</span>
-            <span style="font-size: 13px; font-weight: bold; color: ${heavyColor.color};">${heavyRemaining}/${heavyTotal} (${heavyPercent}%)</span>
+            <span style="font-size: 13px; color: ${colors.label};">${label}</span>
+            <span style="font-size: 13px; font-weight: bold; color: ${qColor.color};">${remaining}/${total} (${percent}%)</span>
           </div>
-          ${createProgressBar(heavyPercent, heavyColor)}
+          ${createProgressBar(percent, qColor)}
+          ${windowMins ? `<div style="font-size: 10px; color: ${colors.label}; margin-top: 2px;">Resets every ${windowMins}m</div>` : ''}
         </div>
       `;
     } else {
-      grok4HeavySection = `
-        <div style="font-size: 14px; color: ${colors.section}; font-weight: bold; margin-top: 12px; margin-bottom: 4px;">Special Feature</div>
-        <div style="display: table; font-size: 16px; width: 100%;">
+      modelsHtml += `
+        <div style="display: table; font-size: 16px; width: 100%; margin-bottom: 6px;">
           <div style="display: table-row;">
-            <span style="display: table-cell; padding-right: 12px; color: ${colors.label};">Heavy:</span>
-            <span style="display: table-cell; text-align: right; color: ${colors.grok4Heavy};">${heavyRemaining} / ${heavyTotal}</span>
+            <span style="display: table-cell; padding-right: 12px; color: ${colors.label};">${label}:</span>
+            <span style="display: table-cell; text-align: right; color: ${qColor.color};">${remaining} / ${total}</span>
           </div>
         </div>
       `;
     }
   }
 
-  let tokensSection;
-  if (settings.showProgressBars) {
-    tokensSection = `
-      <div style="margin-bottom: 10px;">
-        <div style="display: flex; justify-content: space-between; align-items: center;">
-          <span style="font-size: 13px; color: ${colors.label};">Low Effort</span>
-          <span style="font-size: 13px; font-weight: bold; color: ${lowColor.color};">${lowRemaining}/${totalTokens} (${lowPercent}%)</span>
-        </div>
-        ${createProgressBar(lowPercent, lowColor)}
-      </div>
-      
-      <div style="margin-bottom: 4px;">
-        <div style="display: flex; justify-content: space-between; align-items: center;">
-          <span style="font-size: 13px; color: ${colors.label};">High Effort</span>
-          <span style="font-size: 13px; font-weight: bold; color: ${highColor.color};">${highRemaining}/${highTotal} (${highPercent}%)</span>
-        </div>
-        ${createProgressBar(highPercent, highColor)}
-      </div>
-    `;
-  } else {
-    tokensSection = `
-      <div style="display: table; font-size: 16px; width: 100%;">
-        <div style="display: table-row;">
-          <span style="display: table-cell; padding-right: 12px; color: ${colors.label};">Low Effort:</span>
-          <span style="display: table-cell; text-align: right; color: ${colors.lowEffort};">${lowRemaining} / ${totalTokens}</span>
-        </div>
-        <div style="display: table-row;">
-          <span style="display: table-cell; padding-right: 12px; color: ${colors.label};">High Effort:</span>
-          <span style="display: table-cell; text-align: right; color: ${colors.highEffort};">${highRemaining} / ${highTotal}</span>
-        </div>
-      </div>
-    `;
+  if (!modelsHtml) {
+    modelsHtml = `<div style="color: ${colors.loading}; text-align: center;">No data available</div>`;
   }
 
   displayDiv.innerHTML = `
     <strong style="color: ${colors.title}; font-size: 16px; display: block; text-align: center;">Grok Usage Watch</strong>
     <div style="margin-top: 8px;">
-      <div style="font-size: 14px; color: ${colors.section}; font-weight: bold; margin-bottom: 8px;">Tokens</div>
-      ${tokensSection}
-      ${grok4HeavySection}
+      <div style="font-size: 14px; color: ${colors.section}; font-weight: bold; margin-bottom: 8px;">Usage</div>
+      ${modelsHtml}
     </div>
-    ${waitTimeDisplay}
   `;
 
   displayDiv.appendChild(createCollapseButton());
@@ -1156,67 +1084,104 @@ function fetchRateLimits(kind, model) {
       } else {
         throw new Error(`Request failed for ${kind} (${model}) with status: ${response.status}`);
       }
+    })
+    .then(data => {
+      console.log(`[Grok Usage Watch] Response for ${kind} / ${model}:`, JSON.stringify(data, null, 2));
+      return data;
     });
 }
+
+const MODELS_TO_QUERY = [
+  { key: "AUTO", model: "auto", label: "Auto" },
+  { key: "FAST", model: "fast", label: "Fast" },
+  { key: "HEAVY", model: "grok-4-heavy", label: "Heavy" },
+  { key: "EXPERT", model: "expert", label: "Grok 4.3" },
+];
 
 function checkRateLimits() {
   const results = {};
-  let isUnauthorized = false;
 
-  fetchRateLimits("DEFAULT", "grok-3")
-    .then(data => {
-      results.DEFAULT = {
-        remaining: data.remainingQueries,
-        total: data.totalQueries,
-        remainingTokens: data.remainingTokens,
-        totalTokens: data.totalTokens,
-        lowEffortRateLimits: data.lowEffortRateLimits,
-        highEffortRateLimits: data.highEffortRateLimits,
-        windowSizeSeconds: data.windowSizeSeconds
-      };
-
-      return fetchRateLimits("DEFAULT", "grok-4-heavy");
-    })
-    .then(data => {
-      results.GROK4HEAVY = {
-        remaining: data.remainingQueries,
-        total: data.totalQueries
-      };
-      updateDisplay(results);
-    })
-    .catch(err => {
-      if (err.message === 'UNAUTHORIZED') {
-        isUnauthorized = true;
-        createDisplay();
-        if (displayDiv) {
-          const colors = getTextColors();
-          displayDiv.innerHTML = `
-            <strong style="color: ${colors.title}; font-size: 16px; display: block; text-align: center;">Grok Usage Watch</strong>
-            <div style="margin-top: 8px;">
-              <div style="color: ${colors.loading}; text-align: center;">Loading...</div>
-            </div>
-          `;
-        }
-        return;
+  Promise.allSettled(
+    MODELS_TO_QUERY.map(({ key, model }) =>
+      fetchRateLimits("DEFAULT", model)
+        .then(data => {
+          results[key] = {
+            remaining: data.remainingQueries,
+            total: data.totalQueries,
+            windowSizeSeconds: data.windowSizeSeconds,
+            lowEffortRateLimits: data.lowEffortRateLimits,
+            highEffortRateLimits: data.highEffortRateLimits,
+            remainingTokens: data.remainingTokens,
+            totalTokens: data.totalTokens
+          };
+        })
+        .catch(err => {
+          if (err.message === 'UNAUTHORIZED') {
+            throw err;
+          }
+          results[key] = { remaining: "Error", total: "Error" };
+        })
+    )
+  ).then(settled => {
+    const anyUnauth = settled.some(r => r.status === 'rejected' && r.reason?.message === 'UNAUTHORIZED');
+    if (anyUnauth && Object.keys(results).length === 0) {
+      createDisplay();
+      if (displayDiv) {
+        const colors = getTextColors();
+        displayDiv.innerHTML = `
+          <strong style="color: ${colors.title}; font-size: 16px; display: block; text-align: center;">Grok Usage Watch</strong>
+          <div style="margin-top: 8px;">
+            <div style="color: ${colors.loading}; text-align: center;">Loading...</div>
+          </div>
+        `;
       }
+      return;
+    }
 
-      results.DEFAULT = results.DEFAULT || {
-        remaining: "Error",
-        total: "Error",
-        remainingTokens: null,
-        totalTokens: null
-      };
-      results.GROK4HEAVY = {
-        remaining: "Error",
-        total: "Error"
-      };
-      updateDisplay(results);
-    });
+    // Build the legacy DEFAULT shape from the best available data
+    // so existing display code still works
+    const grok4 = results.GROK4 || {};
+    const grok3 = results.GROK3 || {};
+    const primary = grok4.remaining != null ? grok4 : grok3;
+
+    const displayResults = {
+      DEFAULT: {
+        remaining: primary.remaining,
+        total: primary.total,
+        remainingTokens: primary.remainingTokens || primary.total,
+        totalTokens: primary.totalTokens || primary.total,
+        windowSizeSeconds: primary.windowSizeSeconds,
+        lowEffortRateLimits: primary.lowEffortRateLimits,
+        highEffortRateLimits: primary.highEffortRateLimits
+      },
+      GROK4HEAVY: results.GROK4HEAVY || { remaining: 0, total: 0 },
+      _allModels: results
+    };
+
+    updateDisplay(displayResults);
+  });
 }
+
+// Listen for detected models from the page world (detector.js runs in MAIN world)
+const detectedModels = new Set();
+window.addEventListener('grok-usage-watch-model', function(e) {
+  const modelName = e.detail.modelName;
+  if (!detectedModels.has(modelName)) {
+    detectedModels.add(modelName);
+    console.log('[Grok Usage Watch] DETECTED chat model: ' + modelName + ' (from URL: ' + e.detail.url + ')');
+    const exists = MODELS_TO_QUERY.some(function(m) { return m.model === modelName; });
+    if (!exists) {
+      const label = modelName.replace(/-/g, ' ').replace(/\b\w/g, function(c) { return c.toUpperCase(); });
+      MODELS_TO_QUERY.push({ key: modelName.replace(/-/g, '').toUpperCase(), model: modelName, label: label });
+      console.log('[Grok Usage Watch] Added new model to tracking: ' + modelName);
+      checkRateLimits();
+    }
+  }
+});
 
 loadSettings();
 checkRateLimits();
-setInterval(checkRateLimits, 5000);
+setInterval(checkRateLimits, 10000);
 
 document.addEventListener("submit", function () {
   setTimeout(checkRateLimits, 1000);
